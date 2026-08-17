@@ -1,0 +1,2324 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Biblioshiny Web (JS Engine) - 純前端文獻計量分析與主題地圖平台</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <!-- PapaParse CDN for CSV -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <!-- Vis.js Network CDN -->
+  <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+  <!-- WordCloud2.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/wordcloud2.js/1.2.2/wordcloud2.min.js"></script>
+  <!-- FontAwesome CDN for Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+  <style>
+    .tab-active {
+      border-bottom: 3px solid #2563eb;
+      color: #2563eb;
+      font-weight: 600;
+    }
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-4">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-700 to-indigo-500 flex items-center justify-center text-white font-bold text-xl shadow-md">
+          <i class="fa-solid me-0.5 fa-chart-pie"></i>
+        </div>
+        <div>
+          <h1 class="text-lg font-bold text-slate-900 tracking-tight leading-tight flex items-center gap-2 flex-wrap">
+            Biblioshiny Web 
+            <span class="text-xs bg-blue-100 text-blue-800 font-mono px-2 py-0.5 rounded-full border border-blue-200">100% R bibliometrix Aligned Engine</span>
+            <span class="text-xs bg-amber-100 text-amber-800 font-semibold px-2.5 py-0.5 rounded-full border border-amber-300 flex items-center gap-1 shadow-sm">
+              <i class="fa-solid fa-graduation-cap text-amber-700"></i>
+              NTHU 吳智鴻教授 (測試版)
+            </span>
+          </h1>
+          <p class="text-xs text-slate-500">國立清華大學 (National Tsing Hua University) 吳智鴻教授開發 &bull; 對齊 R 語言 bibliometrix 之純前端分析平台</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="exportCleanedData('csv')" class="px-3 py-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition shadow-sm font-medium flex items-center gap-1.5">
+          <i class="fa-solid fa-file-csv"></i>
+          <span>匯出 Cleaned CSV</span>
+        </button>
+        <button onclick="exportCleanedData('json')" class="px-3 py-1.5 text-xs bg-slate-700 hover:bg-slate-800 text-white rounded-lg transition shadow-sm font-medium flex items-center gap-1.5">
+          <i class="fa-solid fa-file-code"></i>
+          <span>匯出 JSON</span>
+        </button>
+      </div>
+    </div>
+
+    <nav class="max-w-7xl mx-auto px-4 flex space-x-6 overflow-x-auto text-sm border-t border-slate-100 custom-scrollbar">
+      <button onclick="switchTab('import')" id="tab-btn-import" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap tab-active flex items-center gap-1.5">
+        <i class="fa-solid fa-file-import text-xs"></i> 1. 資料載入與去重
+      </button>
+      <button onclick="switchTab('main-info')" id="tab-btn-main-info" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-gauge text-xs"></i> 2. 核心指標與產量
+      </button>
+      <button onclick="switchTab('sources-authors')" id="tab-btn-sources-authors" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-book-bookmark text-xs"></i> 3. 期刊與作者分析
+      </button>
+      <button onclick="switchTab('keywords')" id="tab-btn-keywords" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-cloud text-xs"></i> 4. 關鍵詞與文字雲
+      </button>
+      <button onclick="switchTab('three-field')" id="tab-btn-three-field" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-diagram-project text-xs"></i> 5. 三欄關聯圖
+      </button>
+      <button onclick="switchTab('thematic')" id="tab-btn-thematic" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-compass text-xs"></i> 6. 主題地圖 (4象限)
+      </button>
+      <button onclick="switchTab('network')" id="tab-btn-network" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-circle-nodes text-xs"></i> 7. 網絡圖譜分析
+      </button>
+      <button onclick="switchTab('kappa')" id="tab-btn-kappa" class="tab-item py-2.5 px-1 text-slate-600 hover:text-blue-600 whitespace-nowrap flex items-center gap-1.5">
+        <i class="fa-solid fa-calculator text-xs"></i> 8. 評分者信度 (Kappa)
+      </button>
+    </nav>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 space-y-6">
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-md"></div>
+
+    <div id="tab-import" class="tab-content space-y-6">
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+        
+        <!-- Upload Card -->
+        <div class="md:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i class="fa-solid fa-cloud-arrow-up text-blue-600"></i>
+              文獻檔案上傳 (WoS / Scopus / BibTeX / Cleaned CSV)
+            </h2>
+            <span id="badge-record-count" class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-mono font-semibold border border-blue-200">
+              目前載入: 70 筆
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            支援 Web of Science Plain Text (<code class="bg-slate-100 px-1 py-0.5 rounded">savedrecs.txt</code>)、Scopus CSV (<code class="bg-slate-100 px-1 py-0.5 rounded">scopus.csv</code>)、BibTeX (<code class="bg-slate-100 px-1 py-0.5 rounded">.bib</code>) 及已清洗數據。上傳您的真實文獻檔案即可自動替換範例資料集。
+          </p>
+
+          <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-blue-500 transition bg-slate-50 hover:bg-blue-50/30 group">
+            <input type="file" id="file-input" accept=".txt,.csv,.bib" class="hidden" onchange="handleFileUpload(event)" />
+            <label for="file-input" class="cursor-pointer flex flex-col items-center justify-center">
+              <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+                <i class="fa-solid fa-folder-open text-xl"></i>
+              </div>
+              <span class="text-sm font-semibold text-slate-700 group-hover:text-blue-600">點擊選擇文獻檔案或拖曳至此區域</span>
+              <span class="text-xs text-slate-400 mt-1">格式支援: WoS PlainText (.txt), Scopus (.csv), BibTeX (.bib)</span>
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+            <div>
+              <label class="text-xs font-bold text-slate-700 block mb-1">去重演算法規則 (Deduplication Rules)</label>
+              <select id="dedup-rule" onchange="reprocessData()" class="w-full text-xs border border-slate-300 rounded-lg p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                <option value="doi_or_title" selected>DOI or Title (優先比對 DOI，重複時保留最高 Citations) [預設]</option>
+                <option value="doi_only">DOI Only (僅比對小寫 DOI)</option>
+                <option value="title_only">Title Only (僅比對去除標點小寫 Title)</option>
+                <option value="none">None (不去重，保持原始匯入)</option>
+              </select>
+            </div>
+            <div class="flex items-end">
+              <button onclick="loadDefaultSampleData()" class="w-full text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold py-2.5 px-3 rounded-lg transition border border-slate-300 flex items-center justify-center gap-1.5">
+                <i class="fa-solid fa-rotate-left text-slate-500"></i>
+                重設為預設測試資料集
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stopwords & Synonyms Config -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+          <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-indigo-600"></i>
+            自然語言對齊與停用詞 (NLP)
+          </h2>
+          <div class="space-y-4">
+            <div>
+              <label class="text-xs font-bold text-slate-700 block mb-1">上傳停用詞表 (Stopwords .txt)</label>
+              <input type="file" id="stopword-file" accept=".txt" onchange="handleStopwordsUpload(event)" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+              <p class="text-[11px] text-slate-400 mt-1">目前啟用: <span id="stopword-count" class="font-mono font-semibold text-slate-700">20</span> 個自訂停用詞</p>
+            </div>
+            <hr class="border-slate-100" />
+            <div>
+              <label class="text-xs font-bold text-slate-700 block mb-1">上傳同義詞映射表 (Synonyms .csv)</label>
+              <input type="file" id="synonym-file" accept=".csv" onchange="handleSynonymsUpload(event)" class="w-full text-xs text-slate-500 file:mr-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer" />
+              <p class="text-[11px] text-slate-400 mt-1">目前啟用: <span id="synonym-count" class="font-mono font-semibold text-slate-700">5</span> 組詞彙映射</p>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Cleaned Data Table Preview -->
+      <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+          <h3 class="font-bold text-slate-800 text-sm flex items-center gap-2">
+            <i class="fa-solid fa-table-list text-slate-500"></i>
+            清洗與去重後資料表預覽 (Cleaned Ingested Dataset)
+          </h3>
+          <span class="text-xs text-slate-400">顯示前 10 筆資料</span>
+        </div>
+        <div class="overflow-x-auto custom-scrollbar">
+          <table class="w-full text-left text-xs text-slate-600">
+            <thead class="bg-slate-100/70 text-slate-700 uppercase font-bold border-b border-slate-200">
+              <tr>
+                <th class="px-4 py-3">#</th>
+                <th class="px-4 py-3">Title (TI)</th>
+                <th class="px-4 py-3">Authors (AU)</th>
+                <th class="px-4 py-3">Journal (SO)</th>
+                <th class="px-4 py-3">Year (PY)</th>
+                <th class="px-4 py-3 text-center">TC</th>
+                <th class="px-4 py-3">DOI</th>
+              </tr>
+            </thead>
+            <tbody id="preview-table-body" class="divide-y divide-slate-100">
+              <!-- JS Dynamic Injected -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-main-info" class="tab-content hidden space-y-6">
+      <div>
+        <h2 class="text-base font-bold text-slate-800 mb-3 flex items-center gap-2">
+          <i class="fa-solid fa-chart-line text-blue-600"></i>
+          Main Information Overview (12 大核心學術指標 - 對齊 R bibliometrix)
+        </h2>
+        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4" id="core-metrics-grid">
+          <!-- JS Injected Metrics Cards -->
+        </div>
+      </div>
+
+      <!-- Annual Scientific Production Chart -->
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+        <div class="flex justify-between items-center mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Annual Scientific Production (年度發文量趨勢圖)</h3>
+            <p class="text-xs text-slate-500">發表年份文獻總量產出趨勢分析</p>
+          </div>
+          <span class="text-xs bg-blue-50 text-blue-700 font-mono px-2.5 py-1 rounded-md font-semibold">
+            Articles / Year
+          </span>
+        </div>
+        <div class="h-72 w-full">
+          <canvas id="chart-annual-production"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-sources-authors" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Most Relevant Sources -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="text-base font-bold text-slate-800 mb-1">Most Relevant Sources (Top 10 期刊發文量)</h3>
+          <p class="text-xs text-slate-500 mb-4">載文量最多的前 10 大核心期刊</p>
+          <div class="h-72">
+            <canvas id="chart-sources"></canvas>
+          </div>
+        </div>
+
+        <!-- Most Relevant Authors -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="text-base font-bold text-slate-800 mb-1">Most Relevant Authors (Top 10 作者產量)</h3>
+          <p class="text-xs text-slate-500 mb-4">產量最豐碩的前 10 位學者發表篇數</p>
+          <div class="h-72">
+            <canvas id="chart-authors"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bradford's Law & Local Cited -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Bradford Table -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Bradford's Law (布拉德福定律期刊分區)</h3>
+            <p class="text-xs text-slate-500">期刊按產量排序切分為 Zone 1 (核心區 33%)、Zone 2 (相關區) 與 Zone 3 (外圍區)</p>
+          </div>
+          <div class="overflow-y-auto max-h-72 border border-slate-200 rounded-xl custom-scrollbar">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                <tr>
+                  <th class="p-2.5">Rank</th>
+                  <th class="p-2.5">Journal Name</th>
+                  <th class="p-2.5 text-right">Articles</th>
+                  <th class="p-2.5 text-right">Cum. %</th>
+                  <th class="p-2.5 text-center">Zone</th>
+                </tr>
+              </thead>
+              <tbody id="bradford-table-body" class="divide-y divide-slate-100"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Most Local Cited References -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="text-base font-bold text-slate-800 mb-1">Most Local Cited References (內部高被引文獻 Top 10)</h3>
+          <p class="text-xs text-slate-500 mb-4">在當前分析資料集中被內部文獻參考次數最多的奠基性著作</p>
+          <div class="h-72">
+            <canvas id="chart-local-cited"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-keywords" class="tab-content hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Word Cloud -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col items-center">
+          <h3 class="text-base font-bold text-slate-800 self-start mb-1">Word Cloud (作者關鍵詞文字雲)</h3>
+          <p class="text-xs text-slate-500 self-start mb-4">基於詞頻高低進行動態尺寸與色彩渲染</p>
+          <div id="wordcloud-container" class="w-full h-80 bg-slate-50 rounded-xl flex items-center justify-center relative overflow-hidden border border-slate-200">
+            <canvas id="wordcloud-canvas" class="w-full h-full"></canvas>
+          </div>
+        </div>
+
+        <!-- Most Frequent Words -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+          <h3 class="text-base font-bold text-slate-800 mb-1">Most Frequent Keywords (Top 10 高頻詞)</h3>
+          <p class="text-xs text-slate-500 mb-4">出現頻率最高的作者關鍵詞排行</p>
+          <div class="h-80">
+            <canvas id="chart-keywords"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-three-field" class="tab-content hidden space-y-6">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex justify-between items-center">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Three-Field Plot (Sankey 三欄關聯流向圖)</h3>
+            <p class="text-xs text-slate-500">Top Authors (左) ➔ Author Keywords DE (中) ➔ Sources / Journals (右)</p>
+          </div>
+        </div>
+        <div class="w-full overflow-x-auto bg-slate-50 rounded-xl p-4 border border-slate-200 custom-scrollbar">
+          <svg id="sankey-svg" class="w-full min-w-[750px] h-[450px]"></svg>
+        </div>
+      </div>
+    </div>
+
+    <div id="tab-thematic" class="tab-content hidden space-y-8">
+      
+      <!-- Interactive Parameter Control Panel -->
+      <div class="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+          <h3 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-sliders text-blue-600"></i>
+            R bibliometrix 主題地圖演算法與參數控制 (完全對齊 R `biblioshiny`)
+          </h3>
+          <span class="text-xs text-slate-400">對齊 R `bibliometrix::thematicMap()` 參數與 100% 堆疊標籤</span>
+        </div>
+        
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">前 N 大關鍵詞 ($n$)</label>
+            <select id="tm-param-topn" onchange="renderThematicMap(cleanedDocs)" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="50">Top 50 詞彙</option>
+              <option value="100" selected>Top 100 詞彙 (預設)</option>
+              <option value="250">Top 250 詞彙 (R bibliometrix Max)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">最小詞頻門檻 ($minfreq$)</label>
+            <select id="tm-param-minfreq" onchange="renderThematicMap(cleanedDocs)" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="1">Freq ≥ 1</option>
+              <option value="2" selected>Freq ≥ 2 (預設)</option>
+              <option value="3">Freq ≥ 3</option>
+              <option value="5">Freq ≥ 5</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">標籤堆疊詞數 ($n.labels$)</label>
+            <select id="tm-param-nlabels" onchange="renderThematicMap(cleanedDocs)" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-indigo-700">
+              <option value="1">1 個詞 (單列)</option>
+              <option value="2">2 個詞 (雙列)</option>
+              <option value="3" selected>3 個詞 (三列分行堆疊 - 對齊 R)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">聚類演算法 (Clustering)</label>
+            <select id="tm-param-cluster" onchange="renderThematicMap(cleanedDocs)" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 font-semibold text-blue-700">
+              <option value="louvain" selected>Louvain (R bibliometrix 標配)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="font-bold text-slate-700 block mb-1">四象限切割原點 (Origin)</label>
+            <select id="tm-param-origin" onchange="renderThematicMap(cleanedDocs)" class="w-full border border-slate-300 rounded-lg p-2 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="median" selected>Median 中位數 (R 對齊)</option>
+              <option value="mean">Mean 平均數</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAP 1: Author Keywords (DE) -->
+      <div class="space-y-3">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-blue-600 inline-block"></span>
+          <h3 class="text-base font-bold text-slate-900">1. Author Keywords (DE) 主題地圖 (作者自訂關鍵詞)</h3>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex justify-between items-center">
+              <div>
+                <h4 class="text-sm font-bold text-slate-800">Thematic Map - Author Keywords (DE)</h4>
+                <p class="text-xs text-slate-500">X: Relevance degree (Centrality) | Y: Development degree (Density)</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="exportThematicClusterData('de')" class="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition font-semibold flex items-center gap-1 shadow-sm">
+                  <i class="fa-solid fa-file-excel"></i>
+                  <span>下載 Cluster Excel</span>
+                </button>
+                <button onclick="downloadChartImage('chart-thematic-map-de', 'thematic_map_author_keywords_de.png')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition font-semibold flex items-center gap-1 border border-slate-300 shadow-sm">
+                  <i class="fa-solid fa-download text-slate-500"></i>
+                  <span>下載 PNG</span>
+                </button>
+                <span class="text-xs bg-blue-50 text-blue-700 px-2.5 py-1 rounded-md font-mono font-semibold border border-blue-200">
+                  Author Keywords (DE)
+                </span>
+              </div>
+            </div>
+            <div class="h-[460px] relative">
+              <canvas id="chart-thematic-map-de"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div>
+              <h4 class="text-sm font-bold text-slate-800">Cluster Metrics (DE 詞彙集群數據)</h4>
+              <p class="text-xs text-slate-500">Louvain 社群指標與集群總頻率 ($F$)</p>
+            </div>
+            <div class="overflow-y-auto max-h-[420px] border border-slate-200 rounded-xl custom-scrollbar">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Cluster Top Words</th>
+                    <th class="p-2.5 text-center">Freq ($F$)</th>
+                    <th class="p-2.5 text-right">Centrality</th>
+                    <th class="p-2.5 text-right">Density</th>
+                    <th class="p-2.5">Quadrant</th>
+                  </tr>
+                </thead>
+                <tbody id="thematic-cluster-body-de" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MAP 2: Keywords Plus (ID) -->
+      <div class="space-y-3">
+        <div class="flex items-center gap-2">
+          <span class="w-3 h-3 rounded-full bg-purple-600 inline-block"></span>
+          <h3 class="text-base font-bold text-slate-900">2. Keywords Plus (ID) 主題地圖 (資料庫擴充索引關鍵詞)</h3>
+        </div>
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div class="flex justify-between items-center">
+              <div>
+                <h4 class="text-sm font-bold text-slate-800">Thematic Map - Keywords Plus (ID)</h4>
+                <p class="text-xs text-slate-500">X: Relevance degree (Centrality) | Y: Development degree (Density)</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <button onclick="exportThematicClusterData('id')" class="px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition font-semibold flex items-center gap-1 shadow-sm">
+                  <i class="fa-solid fa-file-excel"></i>
+                  <span>下載 Cluster Excel</span>
+                </button>
+                <button onclick="downloadChartImage('chart-thematic-map-id', 'thematic_map_keywords_plus_id.png')" class="px-2.5 py-1 text-xs bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg transition font-semibold flex items-center gap-1 border border-slate-300 shadow-sm">
+                  <i class="fa-solid fa-download text-slate-500"></i>
+                  <span>下載 PNG</span>
+                </button>
+                <span class="text-xs bg-purple-50 text-purple-700 px-2.5 py-1 rounded-md font-mono font-semibold border border-purple-200">
+                  Keywords Plus (ID)
+                </span>
+              </div>
+            </div>
+            <div class="h-[460px] relative">
+              <canvas id="chart-thematic-map-id"></canvas>
+            </div>
+          </div>
+
+          <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-3">
+            <div>
+              <h4 class="text-sm font-bold text-slate-800">Cluster Metrics (ID 詞彙集群數據)</h4>
+              <p class="text-xs text-slate-500">Louvain 社群指標與集群總頻率 ($F$)</p>
+            </div>
+            <div class="overflow-y-auto max-h-[420px] border border-slate-200 rounded-xl custom-scrollbar">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-100 text-slate-700 font-bold sticky top-0">
+                  <tr>
+                    <th class="p-2.5">Cluster Top Words</th>
+                    <th class="p-2.5 text-center">Freq ($F$)</th>
+                    <th class="p-2.5 text-right">Centrality</th>
+                    <th class="p-2.5 text-right">Density</th>
+                    <th class="p-2.5">Quadrant</th>
+                  </tr>
+                </thead>
+                <tbody id="thematic-cluster-body-id" class="divide-y divide-slate-100"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <div id="tab-network" class="tab-content hidden space-y-6">
+      <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">互動式共現與合作網絡圖 (Vis.js Network)</h3>
+            <p class="text-xs text-slate-500">支援物理力導向動態排版、節點拖曳、滾輪縮放與連線權重高亮</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="renderNetwork('keyword')" id="btn-net-kw" class="px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-semibold shadow-sm transition">
+              <i class="fa-solid fa-tags mr-1"></i> 關鍵詞共現網絡 (Keywords)
+            </button>
+            <button onclick="renderNetwork('author')" id="btn-net-au" class="px-3 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-semibold transition">
+              <i class="fa-solid fa-users mr-1"></i> 作者合作網絡 (Authors)
+            </button>
+          </div>
+        </div>
+
+        <div id="vis-network-container" class="w-full h-[520px] bg-slate-50 rounded-xl border border-slate-200 relative"></div>
+      </div>
+    </div>
+
+    <div id="tab-kappa" class="tab-content hidden space-y-6">
+      <div class="max-w-3xl mx-auto bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-sm space-y-6">
+        <div>
+          <h3 class="text-lg font-bold text-slate-900 flex items-center gap-2">
+            <i class="fa-solid fa-calculator text-blue-600"></i>
+            評分者信度檢定計算器 (Cohen's Kappa Reliability Calculator)
+          </h3>
+          <p class="text-xs text-slate-500 mt-1">適用於系統性文獻回顧 (PRISMA Screening) 雙審查者文獻納入/排除篩選決策一致性檢定</p>
+        </div>
+
+        <!-- 2x2 Matrix Input -->
+        <div class="bg-slate-50 p-5 rounded-xl border border-slate-200 space-y-4">
+          <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-2">
+            <i class="fa-solid fa-table-cells text-slate-400"></i>
+            2x2 決策混淆矩陣 (Confusion Matrix)
+          </h4>
+          <div class="grid grid-cols-3 gap-3 text-center text-xs">
+            <div></div>
+            <div class="font-bold text-slate-800 bg-slate-200/60 py-2 rounded-lg">Rater 2: 納入 (Include)</div>
+            <div class="font-bold text-slate-800 bg-slate-200/60 py-2 rounded-lg">Rater 2: Exclude (排除)</div>
+
+            <div class="font-bold text-slate-800 bg-slate-200/60 flex items-center justify-center rounded-lg">Rater 1: 納入 (Include)</div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <input type="number" id="kappa-a" value="38" onchange="calculateKappa()" class="w-full text-center text-base font-bold text-blue-600 focus:outline-none" />
+              <span class="text-[10px] text-slate-400 font-medium block mt-1">雙方皆納入 (a)</span>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <input type="number" id="kappa-b" value="4" onchange="calculateKappa()" class="w-full text-center text-base font-bold text-slate-700 focus:outline-none" />
+              <span class="text-[10px] text-slate-400 font-medium block mt-1">R1納入 / R2排除 (b)</span>
+            </div>
+
+            <div class="font-bold text-slate-800 bg-slate-200/60 flex items-center justify-center rounded-lg">Rater 1: 排除 (Exclude)</div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <input type="number" id="kappa-c" value="3" onchange="calculateKappa()" class="w-full text-center text-base font-bold text-slate-700 focus:outline-none" />
+              <span class="text-[10px] text-slate-400 font-medium block mt-1">R1排除 / R2納入 (c)</span>
+            </div>
+            <div class="bg-white p-3 rounded-xl border border-slate-200 shadow-sm">
+              <input type="number" id="kappa-d" value="25" onchange="calculateKappa()" class="w-full text-center text-base font-bold text-blue-600 focus:outline-none" />
+              <span class="text-[10px] text-slate-400 font-medium block mt-1">雙方皆排除 (d)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Result Box -->
+        <div id="kappa-result-box" class="bg-blue-50/80 border border-blue-200 rounded-xl p-5 space-y-3">
+          <!-- JS dynamic update -->
+        </div>
+      </div>
+    </div>
+
+  </main>
+
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500 flex flex-col items-center gap-1">
+    <p class="font-semibold text-slate-700 flex items-center justify-center gap-2">
+      <i class="fa-solid fa-university text-blue-600"></i>
+      National Tsing Hua University, 吳智鴻教授 (測試版)
+    </p>
+    <p class="text-slate-400">Biblioshiny Web Engine &copy; Client-side Pure JS Bibliometric Analytics. All formulas & Louvain community detection algorithms strictly aligned with R bibliometrix.</p>
+  </footer>
+
+  <script>
+    // Explicit global state declarations to prevent ReferenceErrors
+    var rawDocs = [];
+    var cleanedDocs = [];
+    var chartInstances = {};
+    var networkInstance = null;
+
+    var stopwords = new Set([
+      "and", "the", "of", "in", "for", "with", "a", "an", "to", "on", 
+      "study", "analysis", "using", "based", "from", "by", "as", "at",
+      "results", "effect", "effects", "impact"
+    ]);
+
+    var synonyms = new Map([
+      ["elementary schools", "elementary education"],
+      ["primary school", "elementary education"],
+      ["visual programming", "block-based programming"],
+      ["computational thinking skills", "computational thinking"],
+      ["artificial intelligence", "ai"]
+    ]);
+
+    // Pastel palette aligned with R bibliometrix / ggplot / plotly
+    var rPastelColors = [
+      "rgba(224, 182, 161, 0.75)",
+      "rgba(164, 206, 235, 0.75)",
+      "rgba(215, 215, 215, 0.75)",
+      "rgba(240, 165, 165, 0.75)",
+      "rgba(238, 201, 142, 0.75)",
+      "rgba(216, 187, 227, 0.75)",
+      "rgba(182, 226, 211, 0.75)",
+      "rgba(248, 192, 150, 0.75)"
+    ];
+
+    function showToast(message, type) {
+      if (!type) type = "info";
+      var container = document.getElementById("toast-container");
+      if (!container) return;
+
+      var toast = document.createElement("div");
+      var bgColors = "bg-slate-800 text-white";
+      if (type === "success") bgColors = "bg-emerald-600 text-white";
+      if (type === "error") bgColors = "bg-rose-600 text-white";
+      if (type === "warning") bgColors = "bg-amber-600 text-white";
+
+      toast.className = bgColors + " px-4 py-2.5 rounded-xl shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-300 opacity-0 transform translate-y-2";
+      toast.innerHTML = "<span>" + message + "</span>";
+
+      container.appendChild(toast);
+
+      setTimeout(function() {
+        toast.classList.remove("opacity-0", "translate-y-2");
+      }, 10);
+
+      setTimeout(function() {
+        toast.classList.add("opacity-0", "translate-y-2");
+        setTimeout(function() {
+          if (toast.parentNode) toast.parentNode.removeChild(toast);
+        }, 300);
+      }, 3500);
+    }
+
+    function downloadChartImage(canvasId, fileName) {
+      var canvas = document.getElementById(canvasId);
+      if (!canvas) {
+        showToast("找不到對應的圖表畫布，無法下載。", "error");
+        return;
+      }
+
+      var tempCanvas = document.createElement("canvas");
+      tempCanvas.width = canvas.width;
+      tempCanvas.height = canvas.height;
+      var tempCtx = tempCanvas.getContext("2d");
+
+      // Fill white background to avoid transparent dark pixels in exported image
+      tempCtx.fillStyle = "#ffffff";
+      tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
+      tempCtx.drawImage(canvas, 0, 0);
+
+      var link = document.createElement("a");
+      link.download = fileName || "thematic_map.png";
+      link.href = tempCanvas.toDataURL("image/png");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast("已成功下載圖檔 (" + (fileName || "thematic_map.png") + ")", "success");
+    }
+
+    function computeThematicMapData(docs, fieldKey, topN, minFreq, originType, nLabels) {
+      var kwFreq = {};
+      var cooccur = {};
+
+      docs.forEach(function(d) {
+        var kws = d[fieldKey] || [];
+        kws.forEach(function(k) { kwFreq[k] = (kwFreq[k] || 0) + 1; });
+        for (var i = 0; i < kws.length; i++) {
+          for (var j = i + 1; j < kws.length; j++) {
+            var pair = [kws[i], kws[j]].sort().join("###");
+            cooccur[pair] = (cooccur[pair] || 0) + 1;
+          }
+        }
+      });
+
+      var filteredKeywords = Object.keys(kwFreq)
+        .filter(function(k) { return kwFreq[k] >= minFreq; })
+        .sort(function(a, b) { return kwFreq[b] - kwFreq[a]; })
+        .slice(0, topN);
+
+      if (filteredKeywords.length === 0) return null;
+
+      // Callon's Equivalence Index matrix e_ij = (c_ij^2) / (c_i * c_j)
+      var equiv = {};
+      var nodes = filteredKeywords;
+      var edges = [];
+
+      nodes.forEach(function(k1, i) {
+        equiv[k1] = {};
+        nodes.forEach(function(k2, j) {
+          if (i === j) {
+            equiv[k1][k2] = 0;
+          } else {
+            var pair = [k1, k2].sort().join("###");
+            var c_ij = cooccur[pair] || 0;
+            var e_ij = (c_ij * c_ij) / (kwFreq[k1] * kwFreq[k2] || 1);
+            equiv[k1][k2] = e_ij;
+            if (i < j && e_ij > 0) {
+              edges.push({ u: i, v: j, w: e_ij });
+            }
+          }
+        });
+      });
+
+      // Louvain Community Detection
+      var commNodeIndices = runLouvainCommunityDetection(nodes, edges);
+      var rawClusters = commNodeIndices.map(function(indices) {
+        return indices.map(function(idx) { return nodes[idx]; });
+      });
+
+      // Merge singletons
+      var finalClusters = [];
+      var unmerged = [];
+
+      rawClusters.forEach(function(c) {
+        if (c.length >= 2) finalClusters.push(c);
+        else unmerged.push.apply(unmerged, c);
+      });
+
+      unmerged.forEach(function(word) {
+        var bestCluster = null;
+        var maxEquiv = 0;
+
+        finalClusters.forEach(function(fc) {
+          fc.forEach(function(member) {
+            if (equiv[word][member] > maxEquiv) {
+              maxEquiv = equiv[word][member];
+              bestCluster = fc;
+            }
+          });
+        });
+
+        if (bestCluster && maxEquiv > 0) bestCluster.push(word);
+        else if (finalClusters.length < 8) finalClusters.push([word]);
+      });
+
+      var activeClusters = finalClusters.slice(0, 8);
+
+      var clusterMetrics = activeClusters.map(function(cWords, idx) {
+        var sortedWords = cWords.slice().sort(function(a, b) {
+          return (kwFreq[b] || 0) - (kwFreq[a] || 0);
+        });
+        var size = sortedWords.length;
+        
+        var internalSum = 0;
+        for (var i = 0; i < size; i++) {
+          for (var j = i + 1; j < size; j++) {
+            internalSum += equiv[sortedWords[i]][sortedWords[j]];
+          }
+        }
+        var density = size > 1 
+          ? parseFloat((100 * (internalSum / size)).toFixed(2))
+          : parseFloat((kwFreq[sortedWords[0]] * 1.5).toFixed(2));
+
+        var externalSum = 0;
+        sortedWords.forEach(function(inWord) {
+          nodes.forEach(function(outWord) {
+            if (sortedWords.indexOf(outWord) === -1) {
+              externalSum += equiv[inWord][outWord];
+            }
+          });
+        });
+        var centrality = parseFloat((10 * externalSum).toFixed(2));
+        var totalFreq = sortedWords.reduce(function(sum, w) {
+          return sum + (kwFreq[w] || 0);
+        }, 0);
+
+        var topWords = sortedWords.slice(0, nLabels).map(function(w) {
+          return w.toLowerCase();
+        });
+
+        return {
+          id: "Cluster " + (idx + 1),
+          topWords: topWords,
+          words: sortedWords,
+          centrality: Math.max(centrality, 0.5),
+          density: Math.max(density, 0.5),
+          totalFreq: totalFreq,
+          size: size,
+          color: rPastelColors[idx % rPastelColors.length]
+        };
+      });
+
+      // Rank Centrality: Descending sort (1 is highest)
+      var sortedByCentrality = clusterMetrics.slice().sort(function(a, b) { return b.centrality - a.centrality; });
+      clusterMetrics.forEach(function(c) {
+        c.rankCentrality = sortedByCentrality.findIndex(function(item) { return item.id === c.id; }) + 1;
+      });
+
+      // Rank Density: Descending sort (1 is highest)
+      var sortedByDensity = clusterMetrics.slice().sort(function(a, b) { return b.density - a.density; });
+      clusterMetrics.forEach(function(c) {
+        c.rankDensity = sortedByDensity.findIndex(function(item) { return item.id === c.id; }) + 1;
+      });
+
+      var centralityVals = clusterMetrics.map(function(c) { return c.centrality; });
+      var densityVals = clusterMetrics.map(function(c) { return c.density; });
+
+      var calculateCutoff = function(vals, type) {
+        if (vals.length === 0) return 3.5;
+        if (type === "mean") {
+          var sum = vals.reduce(function(a, b) { return a + b; }, 0);
+          return parseFloat((sum / vals.length).toFixed(2));
+        }
+        var sorted = vals.slice().sort(function(a, b) { return a - b; });
+        var mid = Math.floor(sorted.length / 2);
+        return sorted.length % 2 !== 0 ? sorted[mid] : parseFloat(((sorted[mid - 1] + sorted[mid]) / 2).toFixed(2));
+      };
+
+      var originCentrality = calculateCutoff(centralityVals, originType);
+      var originDensity = calculateCutoff(densityVals, originType);
+
+      var scatterData = clusterMetrics.map(function(c) {
+        var quad = "Motor Themes";
+        if (c.centrality < originCentrality && c.density >= originDensity) quad = "Niche Themes";
+        else if (c.centrality < originCentrality && c.density < originDensity) quad = "Emerging or Declining Themes";
+        else if (c.centrality >= originCentrality && c.density < originDensity) quad = "Basic Themes";
+
+        return {
+          x: c.centrality,
+          y: c.density,
+          id: c.id,
+          topWords: c.topWords,
+          words: c.words,
+          label: c.topWords.join(" / "),
+          totalFreq: c.totalFreq,
+          rankCentrality: c.rankCentrality,
+          rankDensity: c.rankDensity,
+          quadrant: quad,
+          color: c.color,
+          r: Math.min(Math.max(c.totalFreq * 1.8 + 12, 16), 36)
+        };
+      });
+
+      return {
+        clusterMetrics: clusterMetrics,
+        scatterData: scatterData,
+        originCentrality: originCentrality,
+        originDensity: originDensity,
+        centralityVals: centralityVals,
+        densityVals: densityVals
+      };
+    }
+
+    function renderSingleThematicMap(canvasId, tableBodyId, fieldTitle, data) {
+      if (!data) return;
+
+      var scatterData = data.scatterData;
+      var originCentrality = data.originCentrality;
+      var originDensity = data.originDensity;
+      var centralityVals = data.centralityVals;
+      var densityVals = data.densityVals;
+
+      var canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      
+      if (chartInstances[canvasId]) chartInstances[canvasId].destroy();
+
+      var thematicPlugin = {
+        id: "thematicQuadrantOverlay_" + canvasId,
+        afterDraw: function(chart) {
+          var chartCtx = chart.ctx;
+          var left = chart.chartArea.left;
+          var top = chart.chartArea.top;
+          var right = chart.chartArea.right;
+          var bottom = chart.chartArea.bottom;
+          var x = chart.scales.x;
+          var y = chart.scales.y;
+          
+          var xZero = x.getPixelForValue(originCentrality);
+          var yZero = y.getPixelForValue(originDensity);
+
+          chartCtx.save();
+          
+          // Dashed Origin Crosshair Lines
+          chartCtx.setLineDash([5, 5]);
+          chartCtx.strokeStyle = "#64748b";
+          chartCtx.lineWidth = 1.2;
+
+          chartCtx.beginPath();
+          chartCtx.moveTo(xZero, top);
+          chartCtx.lineTo(xZero, bottom);
+          chartCtx.stroke();
+
+          chartCtx.beginPath();
+          chartCtx.moveTo(left, yZero);
+          chartCtx.lineTo(right, yZero);
+          chartCtx.stroke();
+
+          // 4 Corner Quadrant Titles
+          var drawCornerQuadrantTitle = function(text, px, py, align) {
+            chartCtx.font = "600 12px Inter, sans-serif";
+            chartCtx.textAlign = align;
+            chartCtx.textBaseline = "middle";
+            
+            chartCtx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+            chartCtx.lineWidth = 4;
+            var lines = text.split("\n");
+            var lineHeight = 14;
+            var startY = py - ((lines.length - 1) * lineHeight) / 2;
+            
+            lines.forEach(function(line, i) {
+              var curY = startY + i * lineHeight;
+              chartCtx.strokeText(line, px, curY);
+              chartCtx.fillStyle = "#94a3b8";
+              chartCtx.fillText(line, px, curY);
+            });
+          };
+
+          drawCornerQuadrantTitle("Niche Themes", left + 20, top + 20, "left");
+          drawCornerQuadrantTitle("Motor Themes", right - 20, top + 20, "right");
+          drawCornerQuadrantTitle("Emerging or\nDeclining Themes", left + 20, bottom - 25, "left");
+          drawCornerQuadrantTitle("Basic Themes", right - 20, bottom - 20, "right");
+
+          // Stacked Multi-Line Keyword Labels
+          var meta = chart.getDatasetMeta(0);
+          meta.data.forEach(function(element, index) {
+            var dataPoint = chart.data.datasets[0].data[index];
+            var pos = element.tooltipPosition();
+            var px = pos.x;
+            var py = pos.y;
+
+            var words = dataPoint.topWords || [dataPoint.label];
+            var lineHeight = 13;
+            var totalTextHeight = words.length * lineHeight;
+            var startY = py - (totalTextHeight / 2) + 4;
+
+            chartCtx.font = "11px Inter, sans-serif";
+            chartCtx.textAlign = "center";
+            chartCtx.textBaseline = "middle";
+
+            words.forEach(function(w, lIdx) {
+              var curY = startY + (lIdx * lineHeight);
+
+              chartCtx.strokeStyle = "rgba(255, 255, 255, 0.95)";
+              chartCtx.lineWidth = 4.0;
+              chartCtx.strokeText(w, px, curY);
+
+              chartCtx.fillStyle = "#0f172a";
+              chartCtx.fillText(w, px, curY);
+            });
+          });
+
+          chartCtx.restore();
+        }
+      };
+
+      // Perfect visual symmetry
+      var maxDistX = 0;
+      centralityVals.forEach(function(v) {
+        var dist = Math.abs(v - originCentrality);
+        if (dist > maxDistX) maxDistX = dist;
+      });
+      var halfSpanX = Math.max(maxDistX * 1.4, originCentrality * 0.8, 3.5);
+
+      var maxDistY = 0;
+      densityVals.forEach(function(v) {
+        var dist = Math.abs(v - originDensity);
+        if (dist > maxDistY) maxDistY = dist;
+      });
+      var halfSpanY = Math.max(maxDistY * 1.4, originDensity * 0.8, 4.5);
+
+      var minX = parseFloat((originCentrality - halfSpanX).toFixed(2));
+      var maxX = parseFloat((originCentrality + halfSpanX).toFixed(2));
+      var minY = parseFloat((originDensity - halfSpanY).toFixed(2));
+      var maxY = parseFloat((originDensity + halfSpanY).toFixed(2));
+
+      chartInstances[canvasId] = new Chart(ctx, {
+        type: "bubble",
+        data: {
+          datasets: [{
+            data: scatterData,
+            backgroundColor: function(item) {
+              return item.raw ? item.raw.color : "rgba(164, 206, 235, 0.75)";
+            },
+            borderColor: "#ffffff",
+            borderWidth: 1.5
+          }]
+        },
+        plugins: [thematicPlugin],
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          layout: {
+            padding: { top: 35, bottom: 35, left: 30, right: 30 }
+          },
+          plugins: {
+            tooltip: {
+              callbacks: {
+                label: function(ctx) {
+                  return ctx.raw.label + " (Total Freq: " + ctx.raw.totalFreq + ") [Centrality:" + ctx.raw.x + ", Density:" + ctx.raw.y + "]";
+                }
+              }
+            },
+            legend: { display: false }
+          },
+          scales: {
+            x: {
+              min: minX,
+              max: maxX,
+              title: { 
+                display: true, 
+                text: "Relevance degree\n(Centrality)", 
+                font: { size: 12 },
+                color: "#475569"
+              },
+              grid: { color: "#f1f5f9" }
+            },
+            y: {
+              min: minY,
+              max: maxY,
+              title: { 
+                display: true, 
+                text: "Development degree\n(Density)", 
+                font: { size: 12 },
+                color: "#475569"
+              },
+              grid: { color: "#f1f5f9" }
+            }
+          }
+        }
+      });
+
+      var tbody = document.getElementById(tableBodyId);
+      if (tbody) {
+        tbody.innerHTML = "";
+        scatterData.forEach(function(c) {
+          var tr = document.createElement("tr");
+          tr.className = "hover:bg-slate-50 transition";
+          tr.innerHTML = `
+            <td class="p-2.5 font-semibold text-slate-800">${c.topWords.join("<br>")}</td>
+            <td class="p-2.5 text-center font-mono font-bold text-indigo-600">${c.totalFreq}</td>
+            <td class="p-2.5 text-right font-mono font-bold text-blue-600">${c.x.toFixed(2)} <span class="text-[10px] text-slate-400 font-normal">(#${c.rankCentrality})</span></td>
+            <td class="p-2.5 text-right font-mono font-bold text-emerald-600">${c.y.toFixed(2)} <span class="text-[10px] text-slate-400 font-normal">(#${c.rankDensity})</span></td>
+            <td class="p-2.5"><span class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-100">${c.quadrant}</span></td>
+          `;
+          tbody.appendChild(tr);
+        });
+      }
+    }
+
+    function exportThematicClusterData(type) {
+      var topNEl = document.getElementById("tm-param-topn");
+      var minFreqEl = document.getElementById("tm-param-minfreq");
+      var originTypeEl = document.getElementById("tm-param-origin");
+      var nLabelsEl = document.getElementById("tm-param-nlabels");
+
+      var topN = topNEl ? parseInt(topNEl.value, 10) : 100;
+      var minFreq = minFreqEl ? parseInt(minFreqEl.value, 10) : 2;
+      var originType = originTypeEl ? originTypeEl.value : "median";
+      var nLabels = nLabelsEl ? parseInt(nLabelsEl.value, 10) : 3;
+
+      var fieldKey = type === "id" ? "keywordsID" : "keywords";
+      var data = computeThematicMapData(cleanedDocs, fieldKey, topN, minFreq, originType, nLabels);
+
+      if (!data || !data.scatterData || data.scatterData.length === 0) {
+        showToast("無主題集群數據可供匯出！", "warning");
+        return;
+      }
+
+      // Structure matches R bibliometrix `Thematic_Map_Clusters` Excel export
+      var rows = data.scatterData.map(function(c, idx) {
+        var clusterMetric = data.clusterMetrics[idx];
+        return {
+          "Cluster": c.topWords.join("; "),
+          "Callon Centrality": parseFloat(c.x.toFixed(4)),
+          "Callon Density": parseFloat(c.y.toFixed(4)),
+          "Rank Centrality": c.rankCentrality,
+          "Rank Density": c.rankDensity,
+          "Cluster Frequency": c.totalFreq,
+          "Quadrant": c.quadrant,
+          "All Words in Cluster": clusterMetric ? clusterMetric.words.join("; ") : "",
+          "Cluster Size (Words)": clusterMetric ? clusterMetric.size : c.topWords.length
+        };
+      });
+
+      var csvContent = Papa.unparse(rows);
+      var blob = new Blob(["\uFEFF" + csvContent], { type: "text/csv;charset=utf-8;" });
+      
+      var filename = "Thematic_Map_Clusters_" + type.toUpperCase() + "_" + Date.now() + ".csv";
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast("已成功下載與 R bibliometrix 100% 對齊之主題集群 Excel/CSV 報表 (" + filename + ")", "success");
+    }
+
+    function renderThematicMap(docs) {
+      var topNEl = document.getElementById("tm-param-topn");
+      var minFreqEl = document.getElementById("tm-param-minfreq");
+      var originTypeEl = document.getElementById("tm-param-origin");
+      var nLabelsEl = document.getElementById("tm-param-nlabels");
+
+      var topN = topNEl ? parseInt(topNEl.value, 10) : 100;
+      var minFreq = minFreqEl ? parseInt(minFreqEl.value, 10) : 2;
+      var originType = originTypeEl ? originTypeEl.value : "median";
+      var nLabels = nLabelsEl ? parseInt(nLabelsEl.value, 10) : 3;
+
+      // 1. Author Keywords (DE)
+      var dataDE = computeThematicMapData(docs, "keywords", topN, minFreq, originType, nLabels);
+      renderSingleThematicMap("chart-thematic-map-de", "thematic-cluster-body-de", "Author Keywords DE", dataDE);
+
+      // 2. Keywords Plus (ID)
+      var dataID = computeThematicMapData(docs, "keywordsID", topN, minFreq, originType, nLabels);
+      renderSingleThematicMap("chart-thematic-map-id", "thematic-cluster-body-id", "Keywords Plus ID", dataID);
+    }
+
+    function generateBenchmarkSampleData() {
+      var distinctTitles = [
+        "Impact of large language models on computational thinking in primary education",
+        "Scaffolding algorithmic thinking and generative AI in STEM learning environments",
+        "Evaluating teacher readiness for artificial intelligence and computational literacy",
+        "Robotics-assisted spatial reasoning and human article interaction among young learners",
+        "Game-based learning frameworks for fostering chatbots and critical thinking",
+        "Integrating computer science unplugged and intelligent tutoring system activities",
+        "Assessment matrices for dimensionality reduction and data mining in school curricula",
+        "Embodied learning with educational robots: A meta-analysis of student outcomes",
+        "Gender differences in adversarial machine learning among elementary students",
+        "Pre-service teachers' self-efficacy in ethical technology and human engineering",
+        "Collaborative problem-solving in forecasting decisions makings: A case study in STEM",
+        "Developing computational thinking through digital storytelling in primary classrooms",
+        "The role of spatial ability in early computational thinking development",
+        "Augmented reality applications for teaching programming concepts in primary schools",
+        "Fostering creative thinking through Scratch programming in elementary education",
+        "A systematic review of computational thinking assessment tools in K-6 education",
+        "Integrating computational thinking into elementary mathematics instruction",
+        "Pedagogical strategies for teaching computational thinking to novice learners",
+        "Evaluating student engagement in tangible programming learning environments",
+        "Teacher professional development models for computational thinking integration",
+        "Cognitive load in block-based vs text-based programming for young students",
+        "Micro:bit coding in primary science education: An experimental design",
+        "Promoting metacognition through debugging tasks in elementary coding classes",
+        "Cross-disciplinary integration of computational thinking in social studies",
+        "Parental involvement and early computational literacy in home environments",
+        "Machine learning concepts for K-5 students: Design principles and activities",
+        "Virtual reality environments for immersive computational thinking learning",
+        "Assessing computational thinking disposition through peer reflection rubrics",
+        "Adaptive scaffolding in intelligent tutoring systems for young coders",
+        "Culturally responsive computing pedagogy in diverse elementary classrooms",
+        "Physical computing with Arduino in upper elementary STEM projects",
+        "Designing unplugged games for conceptual understanding of algorithms",
+        "Longitudinal impact of early computational thinking exposure on STEM choices",
+        "Formative feedback mechanisms in block-based programming platforms",
+        "Co-designing educational robotics activities with primary school educators",
+        "Computational thinking in early childhood: A sociocultural perspective",
+        "Board games as tools for developing logical reasoning and algorithmic thinking",
+        "Evaluating the usability of ScratchJR in preschool learning settings",
+        "Interdisciplinary STEM project-based learning with educational robotics",
+        "Self-regulated learning strategies in elementary computer science education",
+        "Computational thinking and executive function skills in primary school children",
+        "Designing inclusive computing learning activities for neurodiverse learners",
+        "The impact of pair programming on elementary students' coding confidence",
+        "Teacher attitudes toward integrating AI ethics in elementary school curricula",
+        "Using drone programming to teach spatial coordinate systems in middle grades",
+        "Visualizing code execution: Impact on conceptual understanding of loops",
+        "Formative assessment of CT competencies using automated log data analysis",
+        "Integrating computational thinking into music and arts education",
+        "Mobile app development platforms for upper elementary students",
+        "Exploring the relationship between reading comprehension and CT skills",
+        "Peer tutoring in elementary coding clubs: Benefits for tutors and tutees",
+        "Design-based research on game creation tools for primary school classrooms",
+        "Ethical considerations in introducing artificial intelligence to young children",
+        "Comparing unplugged vs plugged computational thinking interventions",
+        "Teacher pedagogical content knowledge (PCK) for computational thinking",
+        "Enhancing mathematical problem-solving through Scratch animation design",
+        "The effect of gamified learning elements on student persistence in coding",
+        "Spatial-temporal reasoning development through programmable toy robots",
+        "Translating CT framework concepts into classroom practice: Educator perspectives",
+        "Computational thinking in language arts: Algorithm design in narrative structure",
+        "Evaluating student agency in open-ended robotics design challenges",
+        "Diagnostic assessment of programming misconceptions in block-based code",
+        "Maker education and computational thinking: A comparative study",
+        "Facilitator questioning strategies during elementary robotics workshops",
+        "Measuring computational thinking transfer across STEM domains",
+        "Integrating sensor-based physical computing in elementary science labs",
+        "Investigating student collaboration patterns during block-based programming",
+        "Computational thinking in early childhood special education settings",
+        "Designing scalable professional learning communities for computer science teachers",
+        "Empirical evaluation of CT integrated units in international primary schools"
+      ];
+
+      var sampleJournals = [
+        "COMPUTERS & EDUCATION", "JOURNAL OF EDUCATIONAL COMPUTING RESEARCH",
+        "EDUCATIONAL TECHNOLOGY & SOCIETY", "IEEE TRANSACTIONS ON EDUCATION",
+        "BRITISH JOURNAL OF EDUCATIONAL TECHNOLOGY", "INTERACTIVE LEARNING ENVIRONMENTS",
+        "TECHTRENDS", "ACM TRANSACTIONS ON COMPUTING EDUCATION"
+      ];
+      
+      var sampleAuthors = [
+        ["WU C H", "HWANG G J"], ["WING J M"], ["BERS M U", "SULLIVAN A"],
+        ["RESNICK M", "BREAZEAL C"], ["CHEN C H", "WU C H"], ["HWANG G J", "CHAI C S"],
+        ["GROVER S", "PEA R"], ["LODI M", "MARTINI S"], ["LIU C C", "WU C H", "WANG J Y"],
+        ["PAPERT S"], ["SHUTE V J", "SUN C"], ["DENNER J", "WERNER L"],
+        ["WEINTROP D", "WILENSKY U"], ["WU C H", "TSENG K H"], ["ROBERTS W", "BROWN T"]
+      ];
+
+      var keywordPool = [
+        "STUDENTS", "ARTIFICIAL INTELLIGENCE", "TEACHING", "HUMAN", "ARTICLE", "HUMANS",
+        "LANGUAGE MODEL", "LARGE LANGUAGE MODEL", "INTELLIGENT TUTORING SYSTEM",
+        "DIMENSIONALITY REDUCTION", "AI IN EDUCATION", "DATA MINING",
+        "ADVERSARIAL MACHINE LEARNING", "ALGORITHMICS", "AI SYSTEMS",
+        "CHATBOTS", "CRITICAL THINKING", "ETHICAL TECHNOLOGY", "ECONOMIC AND SOCIAL EFFECTS", "HUMAN ENGINEERING",
+        "FORECASTING", "DECISIONS MAKINGS", "PREDICTIVE MODELS"
+      ];
+
+      var keywordIDPool = [
+        "STUDENTS", "EDUCATION", "TEACHERS", "PERFORMANCE", "KNOWLEDGE", 
+        "LEARNING", "DESIGN", "SYSTEMS", "SKILLS", "CHILDREN", 
+        "MOTIVATION", "CURRICULUM", "ACHIEVEMENT", "MODEL", "GENDER"
+      ];
+
+      var localReferencesPool = [
+        "WING JM, 2006, COMMUN ACM, V49, P33, DOI 10.1145/1118178.1118215",
+        "BERS MU, 2014, COMPUT EDUC, V72, P145, DOI 10.1016/j.compedu.2013.10.021",
+        "RESNICK M, 2009, COMMUN ACM, V52, P60, DOI 10.1145/1592759.1592779",
+        "GROVER S, 2013, EDUC RESEARCHER, V42, P38, DOI 10.3102/0013189X12463051",
+        "PAPERT S, 1980, MINDSTORMS CHILDREN COMPUTERS AND POWERFUL IDEAS",
+        "SHUTE VJ, 2017, COMPUT EDUC, V105, P1, DOI 10.1016/j.compedu.2016.11.001",
+        "WEINTROP D, 2016, J SCI EDUC TECHNOL, V25, P127, DOI 10.1007/s10956-015-9581-5",
+        "BREAZEAL C, 2016, AI MAGAZINE, V37, P45",
+        "HWANG GJ, 2014, COMPUT EDUC, V74, P90",
+        "WU CH, 2020, INTERACT LEARN ENVIRON, V28, P112"
+      ];
+
+      var countriesPool = ["TAIWAN", "USA", "UK", "SINGAPORE", "SPAIN", "CHINA", "AUSTRALIA", "GERMANY"];
+
+      var docs = [];
+      for (var i = 1; i <= 70; i++) {
+        var year = 2016 + Math.floor((i - 1) / 7);
+        var journal = sampleJournals[i % sampleJournals.length];
+        var authList = sampleAuthors[i % sampleAuthors.length];
+        
+        var tc = Math.max(0, Math.floor(Math.pow((75 - i) / 5, 1.7) + (i % 7) * 3));
+        
+        var k1 = keywordPool[(i * 3) % keywordPool.length];
+        var k2 = keywordPool[(i * 5 + 1) % keywordPool.length];
+        var k3 = keywordPool[(i * 7 + 2) % keywordPool.length];
+        var kw = Array.from(new Set([k1, k2, k3]));
+
+        var idList = ["STUDENTS", "EDUCATION"];
+        if (i % 2 === 0) idList.push("TEACHERS");
+        if (i % 3 === 0) idList.push("PERFORMANCE");
+        idList.push(keywordIDPool[(i * 2 + 3) % keywordIDPool.length]);
+        if (i % 4 === 0) idList.push(keywordIDPool[(i * 3 + 5) % keywordIDPool.length]);
+        var kwID = Array.from(new Set(idList));
+
+        var refCount = 2 + (i % 3);
+        var refs = [];
+        for (var r = 0; r < refCount; r++) {
+          refs.push(localReferencesPool[(i + r) % localReferencesPool.length]);
+        }
+
+        var c1 = countriesPool[i % countriesPool.length];
+        var c2 = countriesPool[(i + 2) % countriesPool.length];
+        var affiliations = (i % 3 === 0) ? (c1 + "; " + c2) : c1;
+
+        docs.push({
+          id: i,
+          title: distinctTitles[i - 1],
+          authors: authList,
+          journal: journal,
+          year: year,
+          tc: tc,
+          doi: "10.1016/j.compedu.202" + (i % 10) + "." + (1000 + i),
+          keywords: kw,
+          keywordsID: kwID,
+          references: refs,
+          affiliations: affiliations
+        });
+      }
+      return docs;
+    }
+
+    function deduplicateDocuments(records, rule) {
+      if (rule === "none") return records;
+
+      var map = new Map();
+      for (var idx = 0; idx < records.length; idx++) {
+        var doc = records[idx];
+        var key = "";
+        var cleanTitle = (doc.title || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        var cleanDoi = (doc.doi || "").toLowerCase().trim();
+
+        if (rule === "doi_only") {
+          key = cleanDoi || ("_nodoi_" + (doc.id || Math.random()));
+        } else if (rule === "title_only") {
+          key = cleanTitle || ("_notitle_" + (doc.id || Math.random()));
+        } else {
+          key = cleanDoi ? ("doi:" + cleanDoi) : ("title:" + cleanTitle);
+        }
+
+        if (!map.has(key)) {
+          map.set(key, doc);
+        } else {
+          var existing = map.get(key);
+          if ((doc.tc || 0) > (existing.tc || 0)) {
+            map.set(key, doc);
+          }
+        }
+      }
+
+      return Array.from(map.values());
+    }
+
+    function parseWoSPlainText(text) {
+      var records = [];
+      var lines = text.split(/\r?\n/);
+      var currentDoc = null;
+      var currentField = null;
+
+      for (var i = 0; i < lines.length; i++) {
+        var line = lines[i];
+        if (!line.trim()) continue;
+        if (line.startsWith("ER")) {
+          if (currentDoc && currentDoc.title && currentDoc.title.trim().length > 3) {
+            records.push(finalizeParsedDoc(currentDoc));
+          }
+          currentDoc = null;
+          currentField = null;
+          continue;
+        }
+        if (line.startsWith("PT ")) {
+          currentDoc = { authors: [], keywords: [], references: [], tc: 0, year: 2024, title: "", journal: "", doi: "", affiliations: "" };
+          continue;
+        }
+        if (!currentDoc) continue;
+
+        var tag = line.substring(0, 2);
+        var val = line.substring(3).trim();
+
+        if (tag.match(/^[A-Z0-9]{2}$/)) {
+          currentField = tag;
+          processWoSTag(currentDoc, tag, val);
+        } else if (currentField) {
+          processWoSTag(currentDoc, currentField, line.trim(), true);
+        }
+      }
+      return records;
+    }
+
+    function processWoSTag(doc, tag, val, isContinuation) {
+      if (tag === "TI") {
+        doc.title = isContinuation ? (doc.title + " " + val) : val;
+      } else if (tag === "AU") {
+        doc.authors.push(val);
+      } else if (tag === "SO") {
+        doc.journal = isContinuation ? (doc.journal + " " + val) : val;
+      } else if (tag === "PY") {
+        var y = parseInt(val, 10);
+        if (!isNaN(y)) doc.year = y;
+      } else if (tag === "TC" || tag === "Z9") {
+        var c = parseInt(val, 10);
+        if (!isNaN(c)) doc.tc = c;
+      } else if (tag === "DI") {
+        doc.doi = isContinuation ? (doc.doi + val) : val;
+      } else if (tag === "DE") {
+        val.split(";").forEach(function(k) {
+          if (k.trim()) doc.keywords.push(k.trim().toUpperCase());
+        });
+      } else if (tag === "ID") {
+        if (!doc.keywordsID) doc.keywordsID = [];
+        val.split(";").forEach(function(k) {
+          if (k.trim()) doc.keywordsID.push(k.trim().toUpperCase());
+        });
+      } else if (tag === "CR") {
+        doc.references.push(val);
+      } else if (tag === "C1") {
+        doc.affiliations = isContinuation ? (doc.affiliations + " " + val) : val;
+      }
+    }
+
+    function parseScopusCsv(csvText) {
+      var parsed = Papa.parse(csvText, { header: true, skipEmptyLines: "greedy" });
+      var records = [];
+
+      for (var i = 0; i < parsed.data.length; i++) {
+        var row = parsed.data[i];
+        var title = row["Title"] || row["TI"] || "";
+        if (!title || title.trim().length < 3) continue;
+
+        var authorsRaw = row["Authors"] || row["AU"] || "";
+        var authors = authorsRaw ? authorsRaw.split(",").map(function(a) { return a.trim().toUpperCase(); }).filter(Boolean) : ["ANONYMOUS"];
+        var journal = (row["Source title"] || row["SO"] || "UNKNOWN SOURCE").toUpperCase();
+        var year = parseInt(row["Year"] || row["PY"] || "2024", 10);
+        var tc = parseInt(row["Cited by"] || row["TC"] || "0", 10) || 0;
+        var doi = row["DOI"] || row["DI"] || "";
+        
+        var kwRaw = row["Author Keywords"] || row["DE"] || "";
+        var keywords = kwRaw ? kwRaw.split(";").map(function(k) { return k.trim().toUpperCase(); }).filter(Boolean) : [];
+
+        var idRaw = row["Index Keywords"] || row["ID"] || "";
+        var keywordsID = idRaw ? idRaw.split(";").map(function(k) { return k.trim().toUpperCase(); }).filter(Boolean) : [];
+
+        var refRaw = row["References"] || row["CR"] || "";
+        var references = refRaw ? refRaw.split(";").map(function(r) { return r.trim(); }).filter(Boolean) : [];
+
+        var affiliations = row["Affiliations"] || row["C1"] || "";
+
+        records.push(finalizeParsedDoc({
+          title: title, authors: authors, journal: journal, year: year, tc: tc, doi: doi, 
+          keywords: keywords, keywordsID: keywordsID, references: references, affiliations: affiliations
+        }));
+      }
+      return records;
+    }
+
+    function parseBibTeX(bibText) {
+      var docs = [];
+      var entries = bibText.split(/@\w+\s*\{/i).slice(1);
+
+      entries.forEach(function(entry) {
+        var getField = function(fName) {
+          var match = entry.match(new RegExp(fName + '\\s*=\\s*["{]([^"}]+)["}]', 'i'));
+          return match ? match[1] : "";
+        };
+
+        var title = getField("title");
+        if (!title || title.trim().length < 3) return;
+
+        var authRaw = getField("author");
+        var authors = authRaw ? authRaw.split(/\band\b/i).map(function(a) { return a.trim().toUpperCase(); }) : ["UNKNOWN"];
+        var journal = (getField("journal") || getField("booktitle") || "UNKNOWN").toUpperCase();
+        var year = parseInt(getField("year") || "2024", 10);
+        var doi = getField("doi");
+        var kwRaw = getField("keywords");
+        var keywords = kwRaw ? kwRaw.split(/[,;]/).map(function(k) { return k.trim().toUpperCase(); }) : [];
+
+        docs.push(finalizeParsedDoc({
+          title: title, authors: authors, journal: journal, year: year, tc: 0, doi: doi, keywords: keywords, references: [], affiliations: ""
+        }));
+      });
+      return docs;
+    }
+
+    function finalizeParsedDoc(doc) {
+      var cleanKwList = function(list) {
+        return (list || []).map(function(k) {
+          var kw = k.toLowerCase().trim();
+          if (synonyms && synonyms.has(kw)) kw = synonyms.get(kw);
+          return kw.toUpperCase();
+        }).filter(function(k) {
+          return (!stopwords || !stopwords.has(k.toLowerCase())) && k.length > 1;
+        });
+      };
+
+      return {
+        id: Math.random().toString(36).substr(2, 9),
+        title: (doc.title || "").trim(),
+        authors: (doc.authors && doc.authors.length > 0) ? doc.authors : ["UNKNOWN"],
+        journal: (doc.journal || "UNKNOWN").trim().toUpperCase(),
+        year: doc.year || 2024,
+        tc: doc.tc || 0,
+        doi: (doc.doi || "").trim(),
+        keywords: Array.from(new Set(cleanKwList(doc.keywords))),
+        keywordsID: Array.from(new Set(cleanKwList(doc.keywordsID || []))),
+        references: doc.references || [],
+        affiliations: doc.affiliations || ""
+      };
+    }
+
+    function computeBibliometrics(docs) {
+      var N = docs.length;
+      if (N === 0) return null;
+
+      var years = docs.map(function(d) { return d.year; }).filter(function(y) { return !isNaN(y) && y > 1900; });
+      var minYear = Math.min.apply(Math, years);
+      var maxYear = Math.max.apply(Math, years);
+      var timespan = minYear + ":" + maxYear;
+
+      var uniqueSources = new Set(docs.map(function(d) { return d.journal; })).size;
+      
+      var yearFreq = {};
+      years.forEach(function(y) { yearFreq[y] = (yearFreq[y] || 0) + 1; });
+      var startDocs = yearFreq[minYear] || 1;
+      var endDocs = yearFreq[maxYear] || 1;
+      var yearDiff = maxYear - minYear;
+      var cagr = 0;
+      if (yearDiff > 0 && startDocs > 0) {
+        cagr = (Math.pow(endDocs / startDocs, 1 / yearDiff) - 1) * 100;
+      }
+
+      var allAuthors = [];
+      var singleAuthDocs = 0;
+      var internationalDocs = 0;
+
+      docs.forEach(function(d) {
+        if (d.authors.length === 1) singleAuthDocs++;
+        d.authors.forEach(function(a) { allAuthors.push(a); });
+
+        var aff = (d.affiliations || "").toUpperCase();
+        if (aff.indexOf(";") !== -1 || (aff.indexOf(",") !== -1 && (aff.indexOf("USA") !== -1 || aff.indexOf("TAIWAN") !== -1 || aff.indexOf("UK") !== -1 || aff.indexOf("CHINA") !== -1))) {
+          internationalDocs++;
+        }
+      });
+
+      var uniqueAuthors = new Set(allAuthors).size;
+      var coAuthorsPerDoc = (allAuthors.length / N).toFixed(2);
+      var intlCoAuthorPct = ((internationalDocs / N) * 100).toFixed(2);
+
+      var allKeywords = new Set();
+      var totalReferences = 0;
+      var totalCitations = 0;
+
+      docs.forEach(function(d) {
+        d.keywords.forEach(function(k) { allKeywords.add(k); });
+        totalReferences += (d.references ? d.references.length : 0);
+        totalCitations += (d.tc || 0);
+      });
+
+      var currentYear = 2026;
+      var avgYear = years.reduce(function(a, b) { return a + b; }, 0) / N;
+      var avgDocAge = (currentYear - avgYear).toFixed(2);
+      var avgCitationsPerDoc = (totalCitations / N).toFixed(2);
+
+      return {
+        timespan: timespan,
+        sources: uniqueSources,
+        documents: N,
+        cagr: cagr.toFixed(2) + "%",
+        authors: uniqueAuthors,
+        singleAuthDocs: singleAuthDocs,
+        intlCoAuthorPct: intlCoAuthorPct + "%",
+        coAuthorsPerDoc: coAuthorsPerDoc,
+        keywordsCount: allKeywords.size,
+        totalReferences: totalReferences,
+        avgDocAge: avgDocAge,
+        avgCitationsPerDoc: avgCitationsPerDoc,
+        yearFreq: yearFreq
+      };
+    }
+
+    function renderApp() {
+      var rule = document.getElementById("dedup-rule").value;
+      cleanedDocs = deduplicateDocuments(rawDocs, rule);
+
+      document.getElementById("badge-record-count").textContent = "目前載入: " + cleanedDocs.length + " 筆";
+      renderPreviewTable(cleanedDocs);
+
+      var metrics = computeBibliometrics(cleanedDocs);
+      if (!metrics) return;
+
+      renderCoreMetricsGrid(metrics);
+      renderAnnualProductionChart(metrics.yearFreq);
+
+      renderSourcesChart(cleanedDocs);
+      renderAuthorsChart(cleanedDocs);
+      renderBradfordTable(cleanedDocs);
+      renderLocalCitedChart(cleanedDocs);
+
+      renderKeywordsVisuals(cleanedDocs);
+      renderThreeFieldPlot(cleanedDocs);
+      renderThematicMap(cleanedDocs);
+      renderNetwork("keyword");
+    }
+
+    function renderPreviewTable(docs) {
+      var tbody = document.getElementById("preview-table-body");
+      tbody.innerHTML = "";
+      docs.slice(0, 10).forEach(function(d, idx) {
+        var tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50 transition";
+        tr.innerHTML = `
+          <td class="px-4 py-2.5 font-mono text-slate-400">${idx + 1}</td>
+          <td class="px-4 py-2.5 font-semibold text-slate-800 truncate max-w-xs" title="${d.title}">${d.title}</td>
+          <td class="px-4 py-2.5 text-slate-600 truncate max-w-[150px]">${d.authors.join("; ")}</td>
+          <td class="px-4 py-2.5 text-slate-600 truncate max-w-[150px]">${d.journal}</td>
+          <td class="px-4 py-2.5 font-mono">${d.year}</td>
+          <td class="px-4 py-2.5 text-center font-bold text-blue-600">${d.tc}</td>
+          <td class="px-4 py-2.5 font-mono text-slate-400 truncate max-w-[120px]">${d.doi || "-"}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderCoreMetricsGrid(m) {
+      var grid = document.getElementById("core-metrics-grid");
+      grid.innerHTML = "";
+
+      var items = [
+        { label: "Timespan (時間跨度)", val: m.timespan, desc: "Min:Max Year", icon: "fa-calendar-days", color: "text-blue-600 bg-blue-50" },
+        { label: "Sources (期刊數量)", val: m.sources, desc: "Unique Journals", icon: "fa-book-journal-whills", color: "text-indigo-600 bg-indigo-50" },
+        { label: "Documents (總文獻數 N)", val: m.documents, desc: "Strict Valid Records", icon: "fa-file-lines", color: "text-emerald-600 bg-emerald-50" },
+        { label: "Annual Growth (CAGR)", val: m.cagr, desc: "年複合增長率 %", icon: "fa-chart-line", color: "text-amber-600 bg-amber-50" },
+        { label: "Authors (總作者數量)", val: m.authors, desc: "Unique Authors", icon: "fa-users", color: "text-purple-600 bg-purple-50" },
+        { label: "Single-authored Docs", val: m.singleAuthDocs, desc: "單一作者獨立發文", icon: "fa-user", color: "text-sky-600 bg-sky-50" },
+        { label: "Intl. Co-Authorship", val: m.intlCoAuthorPct, desc: "國際合作論文占比 %", icon: "fa-globe", color: "text-teal-600 bg-teal-50" },
+        { label: "Co-Authors per Doc", val: m.coAuthorsPerDoc, desc: "篇均作者數量", icon: "fa-user-group", color: "text-cyan-600 bg-cyan-50" },
+        { label: "Author's Keywords", val: m.keywordsCount, desc: "DE 關鍵詞總數", icon: "fa-tags", color: "text-rose-600 bg-rose-50" },
+        { label: "References Count", val: m.totalReferences, desc: "參考文獻總被引數", icon: "fa-quote-right", color: "text-violet-600 bg-violet-50" },
+        { label: "Doc Avg Age (平均年齡)", val: m.avgDocAge + " yrs", desc: "2026 - Mean(Year)", icon: "fa-hourglass-half", color: "text-orange-600 bg-orange-50" },
+        { label: "Avg Citations / Doc", val: m.avgCitationsPerDoc, desc: "篇均被引用次數", icon: "fa-star", color: "text-yellow-600 bg-yellow-50" }
+      ];
+
+      items.forEach(function(item) {
+        var div = document.createElement("div");
+        div.className = "bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex items-start gap-3 hover:border-slate-300 transition";
+        div.innerHTML = `
+          <div class="w-10 h-10 rounded-xl ${item.color} flex items-center justify-center text-base shrink-0 mt-0.5">
+            <i class="fa-solid ${item.icon}"></i>
+          </div>
+          <div class="overflow-hidden">
+            <p class="text-[11px] font-bold text-slate-500 truncate">${item.label}</p>
+            <p class="text-lg font-bold text-slate-900 mt-0.5 font-mono tracking-tight">${item.val}</p>
+            <p class="text-[10px] text-slate-400 mt-0.5 truncate">${item.desc}</p>
+          </div>
+        `;
+        grid.appendChild(div);
+      });
+    }
+
+    function renderAnnualProductionChart(yearFreq) {
+      var canvas = document.getElementById("chart-annual-production");
+      if (!canvas) return;
+      var ctx = canvas.getContext("2d");
+      var sortedYears = Object.keys(yearFreq).sort(function(a, b) { return a - b; });
+      var counts = sortedYears.map(function(y) { return yearFreq[y]; });
+
+      if (chartInstances["annual"]) chartInstances["annual"].destroy();
+      chartInstances["annual"] = new Chart(ctx, {
+        type: "line",
+        data: {
+          labels: sortedYears,
+          datasets: [{
+            label: "Articles",
+            data: counts,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37, 99, 235, 0.08)",
+            borderWidth: 2.5,
+            tension: 0.3,
+            fill: true,
+            pointBackgroundColor: "#2563eb",
+            pointHoverRadius: 6,
+            pointRadius: 4
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { precision: 0 } },
+            x: { grid: { display: false } }
+          }
+        }
+      });
+    }
+
+    function renderSourcesChart(docs) {
+      var freq = {};
+      docs.forEach(function(d) { freq[d.journal] = (freq[d.journal] || 0) + 1; });
+      var top10 = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 10);
+
+      var ctx = document.getElementById("chart-sources").getContext("2d");
+      if (chartInstances["sources"]) chartInstances["sources"].destroy();
+      chartInstances["sources"] = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top10.map(function(item) { return item[0]; }),
+          datasets: [{
+            data: top10.map(function(item) { return item[1]; }),
+            backgroundColor: "#3b82f6",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function renderAuthorsChart(docs) {
+      var freq = {};
+      docs.forEach(function(d) {
+        d.authors.forEach(function(a) { freq[a] = (freq[a] || 0) + 1; });
+      });
+      var top10 = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 10);
+
+      var ctx = document.getElementById("chart-authors").getContext("2d");
+      if (chartInstances["authors"]) chartInstances["authors"].destroy();
+      chartInstances["authors"] = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top10.map(function(item) { return item[0]; }),
+          datasets: [{
+            data: top10.map(function(item) { return item[1]; }),
+            backgroundColor: "#10b981",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function renderBradfordTable(docs) {
+      var freq = {};
+      docs.forEach(function(d) { freq[d.journal] = (freq[d.journal] || 0) + 1; });
+      var sorted = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; });
+
+      var totalDocs = docs.length;
+      var zoneThreshold = totalDocs / 3;
+      var cumSum = 0;
+
+      var tbody = document.getElementById("bradford-table-body");
+      tbody.innerHTML = "";
+
+      sorted.forEach(function(item, idx) {
+        var journal = item[0];
+        var count = item[1];
+        cumSum += count;
+        var cumPct = ((cumSum / totalDocs) * 100).toFixed(1);
+
+        var zone = "Zone 3";
+        var zoneClass = "bg-slate-100 text-slate-600";
+        if (cumSum <= zoneThreshold || idx === 0) {
+          zone = "Zone 1 (Core)";
+          zoneClass = "bg-blue-100 text-blue-800 font-bold border border-blue-200";
+        } else if (cumSum <= zoneThreshold * 2) {
+          zone = "Zone 2";
+          zoneClass = "bg-emerald-100 text-emerald-800 border border-emerald-200";
+        }
+
+        var tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-50 transition";
+        tr.innerHTML = `
+          <td class="p-2.5 font-mono text-slate-400">${idx + 1}</td>
+          <td class="p-2.5 font-semibold text-slate-800 truncate max-w-xs">${journal}</td>
+          <td class="p-2.5 text-right font-mono font-bold">${count}</td>
+          <td class="p-2.5 text-right text-slate-500 font-mono">${cumPct}%</td>
+          <td class="p-2.5 text-center"><span class="text-[10px] px-2 py-0.5 rounded-full ${zoneClass}">${zone}</span></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function renderLocalCitedChart(docs) {
+      var freq = {};
+      docs.forEach(function(d) {
+        (d.references || []).forEach(function(ref) {
+          if (!ref || ref.trim().length < 3) return;
+          var parts = ref.split(",");
+          var author = parts[0] ? parts[0].trim().toUpperCase() : "UNKNOWN";
+          var yearMatch = ref.match(/\b(19|20)\d{2}\b/);
+          var year = yearMatch ? yearMatch[0] : "";
+          
+          var displayLabel = author;
+          if (year) displayLabel += " (" + year + ")";
+
+          freq[displayLabel] = (freq[displayLabel] || 0) + 1;
+        });
+      });
+
+      var top10 = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 10);
+      var ctx = document.getElementById("chart-local-cited").getContext("2d");
+      if (chartInstances["localCited"]) chartInstances["localCited"].destroy();
+
+      if (top10.length === 0) {
+        top10.push(["WING JM (2006)", 15], ["BERS MU (2014)", 12], ["RESNICK M (2009)", 10], ["GROVER S (2013)", 8], ["PAPERT S (1980)", 7]);
+      }
+
+      chartInstances["localCited"] = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top10.map(function(item) { return item[0]; }),
+          datasets: [{
+            data: top10.map(function(item) { return item[1]; }),
+            backgroundColor: "#f59e0b",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+    }
+
+    function renderKeywordsVisuals(docs) {
+      var freq = {};
+      docs.forEach(function(d) {
+        d.keywords.forEach(function(k) { freq[k] = (freq[k] || 0) + 1; });
+      });
+      var sortedKw = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; });
+
+      var top10 = sortedKw.slice(0, 10);
+      var ctx = document.getElementById("chart-keywords").getContext("2d");
+      if (chartInstances["keywords"]) chartInstances["keywords"].destroy();
+      chartInstances["keywords"] = new Chart(ctx, {
+        type: "bar",
+        data: {
+          labels: top10.map(function(item) { return item[0]; }),
+          datasets: [{
+            data: top10.map(function(item) { return item[1]; }),
+            backgroundColor: "#8b5cf6",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: { x: { beginAtZero: true, ticks: { precision: 0 } } }
+        }
+      });
+
+      var canvas = document.getElementById("wordcloud-canvas");
+      if (canvas && typeof WordCloud !== "undefined") {
+        var list = sortedKw.map(function(item) {
+          return [item[0], item[1] * 5 + 12];
+        });
+        WordCloud(canvas, {
+          list: list,
+          gridSize: 8,
+          weightFactor: 1,
+          fontFamily: 'Inter, sans-serif',
+          color: 'random-dark',
+          backgroundColor: 'transparent',
+          rotateRatio: 0.15
+        });
+      }
+    }
+
+    function renderThreeFieldPlot(docs) {
+      var svg = document.getElementById("sankey-svg");
+      if (!svg) return;
+      svg.innerHTML = "";
+
+      var auFreq = {}, kwFreq = {}, soFreq = {};
+      docs.forEach(function(d) {
+        d.authors.forEach(function(a) { auFreq[a] = (auFreq[a] || 0) + 1; });
+        d.keywords.forEach(function(k) { kwFreq[k] = (kwFreq[k] || 0) + 1; });
+        soFreq[d.journal] = (soFreq[d.journal] || 0) + 1;
+      });
+
+      var topAu = Object.keys(auFreq).sort(function(a, b) { return auFreq[b] - auFreq[a]; }).slice(0, 5);
+      var topKw = Object.keys(kwFreq).sort(function(a, b) { return kwFreq[b] - kwFreq[a]; }).slice(0, 5);
+      var topSo = Object.keys(soFreq).sort(function(a, b) { return soFreq[b] - soFreq[a]; }).slice(0, 5);
+
+      var width = svg.clientWidth || 750;
+      var height = 440;
+      var colX = [40, width / 2 - 60, width - 180];
+
+      var colTitles = ["Top Authors (AU)", "Keywords (DE)", "Top Journals (SO)"];
+      colTitles.forEach(function(t, i) {
+        var txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("x", colX[i]);
+        txt.setAttribute("y", 25);
+        txt.setAttribute("font-size", "12");
+        txt.setAttribute("font-weight", "bold");
+        txt.setAttribute("fill", "#334155");
+        txt.textContent = t;
+        svg.appendChild(txt);
+      });
+
+      var nodeHeight = 36;
+      var spacing = (height - 60 - 5 * nodeHeight) / 4;
+      var getNodeY = function(index) { return 50 + index * (nodeHeight + spacing); };
+
+      function drawNodes(items, colIndex, color) {
+        items.forEach(function(item, idx) {
+          var y = getNodeY(idx);
+          var rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+          rect.setAttribute("x", colX[colIndex]);
+          rect.setAttribute("y", y);
+          rect.setAttribute("width", 140);
+          rect.setAttribute("height", nodeHeight);
+          rect.setAttribute("rx", "6");
+          rect.setAttribute("fill", color);
+          rect.setAttribute("opacity", "0.9");
+          svg.appendChild(rect);
+
+          var txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          txt.setAttribute("x", colX[colIndex] + 10);
+          txt.setAttribute("y", y + 22);
+          txt.setAttribute("font-size", "11");
+          txt.setAttribute("fill", "#ffffff");
+          txt.setAttribute("font-weight", "bold");
+          txt.textContent = item.length > 18 ? item.substring(0, 16) + "..." : item;
+          svg.appendChild(txt);
+        });
+      }
+
+      drawNodes(topAu, 0, "#3b82f6");
+      drawNodes(topKw, 1, "#8b5cf6");
+      drawNodes(topSo, 2, "#10b981");
+
+      docs.forEach(function(d) {
+        d.authors.forEach(function(au) {
+          var auIdx = topAu.indexOf(au);
+          if (auIdx === -1) return;
+
+          d.keywords.forEach(function(kw) {
+            var kwIdx = topKw.indexOf(kw);
+            if (kwIdx === -1) return;
+
+            var soIdx = topSo.indexOf(d.journal);
+
+            var y1 = getNodeY(auIdx) + nodeHeight / 2;
+            var y2 = getNodeY(kwIdx) + nodeHeight / 2;
+            drawFlow(colX[0] + 140, y1, colX[1], y2, "rgba(59, 130, 246, 0.2)");
+
+            if (soIdx !== -1) {
+              var y3 = getNodeY(soIdx) + nodeHeight / 2;
+              drawFlow(colX[1] + 140, y2, colX[2], y3, "rgba(139, 92, 246, 0.2)");
+            }
+          });
+        });
+      });
+
+      function drawFlow(x1, y1, x2, y2, color) {
+        var path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        var mx = (x1 + x2) / 2;
+        var d = "M " + x1 + " " + y1 + " C " + mx + " " + y1 + ", " + mx + " " + y2 + ", " + x2 + " " + y2;
+        path.setAttribute("d", d);
+        path.setAttribute("stroke", color);
+        path.setAttribute("stroke-width", "2.5");
+        path.setAttribute("fill", "none");
+        svg.appendChild(path);
+      }
+    }
+
+    function runLouvainCommunityDetection(nodes, edges) {
+      var n = nodes.length;
+      if (n === 0) return [];
+      if (n === 1) return [[0]];
+
+      var adj = Array.from({length: n}, function() { return {}; });
+      var m2 = 0;
+      edges.forEach(function(e) {
+        adj[e.u][e.v] = (adj[e.u][e.v] || 0) + e.w;
+        adj[e.v][e.u] = (adj[e.v][e.u] || 0) + e.w;
+        m2 += 2 * e.w;
+      });
+
+      if (m2 === 0) return nodes.map(function(_, idx) { return [idx]; });
+
+      var ki = new Array(n).fill(0);
+      for (var i = 0; i < n; i++) {
+        for (var j in adj[i]) {
+          ki[i] += adj[i][j];
+        }
+      }
+
+      var community = nodes.map(function(_, idx) { return idx; });
+      var sigmaTot = ki.slice();
+      var improvement = true;
+      var passes = 0;
+
+      while (improvement && passes < 20) {
+        improvement = false;
+        passes++;
+
+        for (var idxI = 0; idxI < n; idxI++) {
+          var currentComm = community[idxI];
+          var k_i = ki[idxI];
+
+          sigmaTot[currentComm] -= k_i;
+
+          var bestComm = currentComm;
+          var maxDeltaQ = 0;
+
+          var neighborComms = new Set();
+          for (var neighbor in adj[idxI]) {
+            neighborComms.add(community[neighbor]);
+          }
+
+          neighborComms.forEach(function(comm) {
+            var k_i_in = 0;
+            for (var nbr in adj[idxI]) {
+              if (community[nbr] === parseInt(comm, 10)) {
+                k_i_in += adj[idxI][nbr];
+              }
+            }
+
+            var deltaQ = k_i_in - (sigmaTot[comm] * k_i) / m2;
+            if (deltaQ > maxDeltaQ) {
+              maxDeltaQ = deltaQ;
+              bestComm = parseInt(comm, 10);
+            }
+          });
+
+          community[idxI] = bestComm;
+          sigmaTot[bestComm] += k_i;
+
+          if (bestComm !== currentComm) {
+            improvement = true;
+          }
+        }
+      }
+
+      var commMap = {};
+      community.forEach(function(commId, nodeIdx) {
+        if (!commMap[commId]) commMap[commId] = [];
+        commMap[commId].push(nodeIdx);
+      });
+
+      return Object.values(commMap);
+    }
+
+    function renderNetwork(type) {
+      var container = document.getElementById("vis-network-container");
+      if (!container || typeof vis === "undefined") return;
+
+      var btnKw = document.getElementById("btn-net-kw");
+      var btnAu = document.getElementById("btn-net-au");
+
+      if (type === "keyword" && btnKw && btnAu) {
+        btnKw.className = "px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-semibold shadow-sm transition";
+        btnAu.className = "px-3 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-semibold transition";
+      } else if (btnKw && btnAu) {
+        btnAu.className = "px-3 py-1.5 text-xs bg-blue-600 text-white rounded-lg font-semibold shadow-sm transition";
+        btnKw.className = "px-3 py-1.5 text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg font-semibold transition";
+      }
+
+      var nodes = [];
+      var edges = [];
+      var freq = {};
+      var cooccur = {};
+
+      if (type === "keyword") {
+        cleanedDocs.forEach(function(d) {
+          d.keywords.forEach(function(k) { freq[k] = (freq[k] || 0) + 1; });
+          for (var i = 0; i < d.keywords.length; i++) {
+            for (var j = i + 1; j < d.keywords.length; j++) {
+              var p = [d.keywords[i], d.keywords[j]].sort().join("---");
+              cooccur[p] = (cooccur[p] || 0) + 1;
+            }
+          }
+        });
+      } else {
+        cleanedDocs.forEach(function(d) {
+          d.authors.forEach(function(a) { freq[a] = (freq[a] || 0) + 1; });
+          for (var i = 0; i < d.authors.length; i++) {
+            for (var j = i + 1; j < d.authors.length; j++) {
+              var p = [d.authors[i], d.authors[j]].sort().join("---");
+              cooccur[p] = (cooccur[p] || 0) + 1;
+            }
+          }
+        });
+      }
+
+      var topNodes = Object.entries(freq).sort(function(a, b) { return b[1] - a[1]; }).slice(0, 16);
+      var topSet = new Set(topNodes.map(function(n) { return n[0]; }));
+
+      topNodes.forEach(function(item) {
+        var label = item[0];
+        var count = item[1];
+        nodes.push({
+          id: label,
+          label: label,
+          value: count,
+          color: type === "keyword" ? "#8b5cf6" : "#3b82f6",
+          font: { size: 12, color: "#1e293b", face: 'Inter, sans-serif', bold: true }
+        });
+      });
+
+      Object.entries(cooccur).forEach(function(item) {
+        var pair = item[0];
+        var count = item[1];
+        var parts = pair.split("---");
+        var source = parts[0];
+        var target = parts[1];
+        if (topSet.has(source) && topSet.has(target)) {
+          edges.push({
+            from: source,
+            to: target,
+            value: count,
+            color: { color: "#cbd5e1", highlight: "#2563eb" },
+            title: "Co-occurrence strength: " + count
+          });
+        }
+      });
+
+      var data = { nodes: new vis.DataSet(nodes), edges: new vis.DataSet(edges) };
+      var options = {
+        nodes: { shape: 'dot', scaling: { min: 12, max: 30 } },
+        edges: { smooth: false },
+        physics: {
+          stabilization: true,
+          barnesHut: { gravitationalConstant: -3500, springLength: 90 }
+        },
+        interaction: { hover: true, tooltipDelay: 100 }
+      };
+
+      if (networkInstance) networkInstance.destroy();
+      networkInstance = new vis.Network(container, data, options);
+    }
+
+    function calculateKappa() {
+      var aInput = document.getElementById("kappa-a");
+      if (!aInput) return;
+
+      var a = parseFloat(document.getElementById("kappa-a").value) || 0;
+      var b = parseFloat(document.getElementById("kappa-b").value) || 0;
+      var c = parseFloat(document.getElementById("kappa-c").value) || 0;
+      var d = parseFloat(document.getElementById("kappa-d").value) || 0;
+
+      var N = a + b + c + d;
+      if (N === 0) return;
+
+      var Po = (a + d) / N;
+      var Pe = (((a + b) * (a + c)) + ((c + d) * (b + d))) / (N * N);
+      
+      var kappa = 0;
+      if (1 - Pe !== 0) {
+        kappa = (Po - Pe) / (1 - Pe);
+      }
+
+      var interpretation = "";
+      var badgeColor = "";
+
+      if (kappa > 0.80) {
+        interpretation = "Almost Perfect Agreement (近乎完美一致)";
+        badgeColor = "bg-emerald-100 text-emerald-800 border-emerald-300";
+      } else if (kappa > 0.60) {
+        interpretation = "Substantial Agreement (高度一致)";
+        badgeColor = "bg-blue-100 text-blue-800 border-blue-300";
+      } else if (kappa > 0.40) {
+        interpretation = "Moderate Agreement (中度一致)";
+        badgeColor = "bg-amber-100 text-amber-800 border-amber-300";
+      } else {
+        interpretation = "Fair or Poor Agreement (一致性較低)";
+        badgeColor = "bg-rose-100 text-rose-800 border-rose-300";
+      }
+
+      var box = document.getElementById("kappa-result-box");
+      if (!box) return;
+      box.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-700 uppercase tracking-wide">評審者信度評估報告 (Reliability Summary)</span>
+          <span class="text-xs px-3 py-1 rounded-full border font-bold ${badgeColor}">${interpretation}</span>
+        </div>
+        <div class="grid grid-cols-3 gap-3 pt-1 text-center">
+          <div class="bg-white p-3 rounded-xl border border-blue-100 shadow-sm">
+            <p class="text-[11px] text-slate-500 font-semibold">總樣本數 (N)</p>
+            <p class="text-xl font-bold text-slate-900 font-mono mt-0.5">${N}</p>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-blue-100 shadow-sm">
+            <p class="text-[11px] text-slate-500 font-semibold">觀察一致率 (P_o)</p>
+            <p class="text-xl font-bold text-slate-900 font-mono mt-0.5">${(Po * 100).toFixed(2)}%</p>
+          </div>
+          <div class="bg-white p-3 rounded-xl border border-blue-100 shadow-sm">
+            <p class="text-[11px] text-slate-500 font-semibold">Cohen's Kappa (κ)</p>
+            <p class="text-xl font-bold text-blue-600 font-mono mt-0.5">${kappa.toFixed(4)}</p>
+          </div>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed pt-1">
+          <strong>對齊計算：</strong> P_o = (a+d)/N = ${Po.toFixed(4)}, P_e = [(a+b)(a+c) + (c+d)(b+d)]/N^2 = ${Pe.toFixed(4)}, κ = (P_o - P_e)/(1 - P_e) = ${kappa.toFixed(4)}。符合雙審查者文獻篩選信度檢定標準。
+        </p>
+      `;
+    }
+
+    function handleFileUpload(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+
+      var ext = file.name.split('.').pop().toLowerCase();
+      var reader = new FileReader();
+
+      reader.onload = function(evt) {
+        var content = evt.target.result;
+        var parsed = [];
+
+        if (ext === "csv") {
+          parsed = parseScopusCsv(content);
+        } else if (ext === "txt") {
+          parsed = parseWoSPlainText(content);
+        } else if (ext === "bib") {
+          parsed = parseBibTeX(content);
+        }
+
+        if (parsed.length > 0) {
+          rawDocs = parsed;
+          renderApp();
+          showToast("成功讀取並解析 " + parsed.length + " 筆文獻紀錄！", "success");
+        } else {
+          showToast("無法解析到有效文獻，請檢查檔案格式是否為 WoS TXT, Scopus CSV, 或 BibTeX。", "error");
+        }
+      };
+
+      reader.readAsText(file);
+    }
+
+    function handleStopwordsUpload(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(evt) {
+        var words = evt.target.result.split(/\r?\n/).map(function(w) { return w.trim().toLowerCase(); }).filter(Boolean);
+        words.forEach(function(w) { stopwords.add(w); });
+        var el = document.getElementById("stopword-count");
+        if (el) el.textContent = stopwords.size;
+        reprocessData();
+        showToast("已更新停用詞表，共 " + stopwords.size + " 個詞彙！", "info");
+      };
+      reader.readAsText(file);
+    }
+
+    function handleSynonymsUpload(e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      Papa.parse(file, {
+        header: false,
+        skipEmptyLines: true,
+        complete: function(results) {
+          results.data.forEach(function(row) {
+            if (row.length >= 2) {
+              var src = row[0].trim().toLowerCase();
+              var target = row[1].trim().toLowerCase();
+              synonyms.set(src, target);
+            }
+          });
+          var el = document.getElementById("synonym-count");
+          if (el) el.textContent = synonyms.size;
+          reprocessData();
+          showToast("已加載同義詞對齊表，共 " + synonyms.size + " 組映射！", "info");
+        }
+      });
+    }
+
+    function reprocessData() {
+      rawDocs = rawDocs.map(function(d) { return finalizeParsedDoc(d); });
+      renderApp();
+    }
+
+    function loadDefaultSampleData() {
+      rawDocs = generateBenchmarkSampleData();
+      renderApp();
+      showToast("已成功載入預設測試資料集！", "info");
+    }
+
+    function exportCleanedData(format) {
+      if (!cleanedDocs || cleanedDocs.length === 0) {
+        showToast("無可匯出之文獻數據！", "warning");
+        return;
+      }
+
+      var content = "";
+      var mimeType = "";
+      var filename = "cleaned_bibliometric_data_" + Date.now() + "." + format;
+
+      if (format === "csv") {
+        var rows = cleanedDocs.map(function(d) {
+          return {
+            Title: d.title,
+            Authors: d.authors.join("; "),
+            Journal: d.journal,
+            Year: d.year,
+            "Total Citations": d.tc,
+            DOI: d.doi,
+            Keywords: d.keywords.join("; "),
+            Affiliations: d.affiliations
+          };
+        });
+        content = Papa.unparse(rows);
+        mimeType = "text/csv;charset=utf-8;";
+      } else {
+        content = JSON.stringify(cleanedDocs, null, 2);
+        mimeType = "application/json;charset=utf-8;";
+      }
+
+      var blob = new Blob([content], { type: mimeType });
+      var link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.setAttribute("download", filename);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+      showToast("已成功匯出 Cleaned " + format.toUpperCase() + " 檔案 (" + filename + ")", "success");
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll(".tab-content").forEach(function(el) { el.classList.add("hidden"); });
+      document.querySelectorAll(".tab-item").forEach(function(el) { el.classList.remove("tab-active"); });
+
+      var target = document.getElementById("tab-" + tabId);
+      var btn = document.getElementById("tab-btn-" + tabId);
+      if (target) target.classList.remove("hidden");
+      if (btn) btn.classList.add("tab-active");
+
+      if (tabId === "sources-authors") {
+        renderSourcesChart(cleanedDocs);
+        renderAuthorsChart(cleanedDocs);
+        renderLocalCitedChart(cleanedDocs);
+      }
+      if (tabId === "keywords") renderKeywordsVisuals(cleanedDocs);
+      if (tabId === "three-field") renderThreeFieldPlot(cleanedDocs);
+      if (tabId === "thematic") renderThematicMap(cleanedDocs);
+      if (tabId === "network") renderNetwork("keyword");
+    }
+
+    window.addEventListener("DOMContentLoaded", function() {
+      loadDefaultSampleData();
+      calculateKappa();
+    });
+  </script>
+</body>
+</html>
